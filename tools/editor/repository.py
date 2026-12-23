@@ -56,7 +56,19 @@ def is_unpublished_slug(slug: str) -> bool:
     return slug.startswith("-")
 
 
+def _reject_field_headers(values: dict[str, str]) -> None:
+    labels = {"title": "タイトル", "content": "本文", "outline": "あらすじ", "chapters": "章"}
+    for key, value in values.items():
+        for number, line in enumerate(re.split(r"\r\n?|\n", value), 1):
+            if line.lstrip().startswith("# "):
+                raise RepositoryError(
+                    f"{labels.get(key, key)}の{number}行目に「# 」があります。"
+                    "「# 」は原稿の項目名に使うため、見出しには「## 」以降を使ってください。"
+                )
+
+
 def validate_work_fields(values: dict[str, str]) -> None:
+    _reject_field_headers(values)
     required = ("title", "tags", "status", "outline")
     for key in required:
         if not values.get(key, "").strip():
@@ -97,6 +109,7 @@ def validate_work_fields(values: dict[str, str]) -> None:
 
 
 def validate_story_fields(values: dict[str, str]) -> None:
+    _reject_field_headers(values)
     if not values.get("title", "").strip():
         raise RepositoryError("タイトルは空にできません。")
     if "\n" in values["title"] or "\r" in values["title"]:

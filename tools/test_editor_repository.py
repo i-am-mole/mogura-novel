@@ -2,7 +2,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from editor.repository import Repository, RepositoryError, validate_slug
+from editor.repository import Repository, RepositoryError, validate_slug, validate_work_fields
 
 
 def _story(title: str, number: int) -> str:
@@ -13,6 +13,14 @@ def _story(title: str, number: int) -> str:
 # content
 本文
 """
+
+
+class TestFieldHeaders(unittest.TestCase):
+    def test_outline_rejects_indented_h1_but_allows_subheadings(self):
+        fields = dict(title="作品", tags="- タグ", status="連載中", outline="概要\r\n　# 妖")
+        with self.assertRaisesRegex(RepositoryError, "2行目"):
+            validate_work_fields(fields)
+        validate_work_fields(dict(fields, outline="## 妖\n### ミエズ"))
 
 
 class TestSlugValidation(unittest.TestCase):

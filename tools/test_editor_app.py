@@ -1,10 +1,12 @@
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 import tkinter as tk
 
 from editor.app import NovelEditorApp
+from editor.document import RoundTripDocument
 from editor.widgets import PairListEditor
 
 
@@ -17,6 +19,24 @@ class TestEditorInteractions(unittest.TestCase):
     def tearDown(self):
         self.app.preview.close()
         self.app.window.destroy()
+
+    def test_save_rejects_h1_without_losing_draft_or_overwriting_file(self):
+        with TemporaryDirectory(dir=self.app.repo.root / ".novel-editor") as tmp:
+            path = Path(tmp) / "-settei.md"
+            original = "# title\n設定\n# number\n0\n# content\n元の本文\n".encode()
+            path.write_bytes(original)
+            with patch.object(self.app.repo, "load_story", return_value=RoundTripDocument.load(path)):
+                self.app.open_ref(("story", "-infiltrator", "-settei"))
+            content = self.app.field_widgets["content"]
+            content.delete("1.0", "end")
+            draft = "# 妖\n## ミエズ\n本文"
+            content.insert("1.0", draft)
+            with patch("editor.app.messagebox.showerror") as error:
+                self.assertFalse(self.app.save_current())
+                self.assertIn("本文の1行目", error.call_args.args[1])
+            self.assertEqual(content.get("1.0", "end-1c"), draft)
+            self.assertTrue(self.app.is_dirty())
+            self.assertEqual(path.read_bytes(), original)
 
     def test_ruby_button_uses_last_content_selection_after_focus_moves(self):
         self.app.open_ref(
