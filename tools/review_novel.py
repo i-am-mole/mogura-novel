@@ -17,8 +17,12 @@ def load_work(private: Path, slug: str) -> Novel:
     if not re.fullmatch(r"-?[a-z0-9]+(?:-[a-z0-9]+)*", slug):
         raise ValueError("作品ディレクトリ名を指定してください")
     directory = private / slug
-    if directory.resolve().parent != private.resolve():
+    if directory.resolve() != private.resolve() / slug:
         raise ValueError("private 直下の作品を指定してください")
+    # 別名のリンク経由で設定資料や後の話を本編に混入させない。
+    for entry in directory.glob("*.md"):
+        if entry.is_symlink() or entry.stat().st_nlink != 1:
+            raise ValueError("レビュー対象にリンクを含めることはできません")
     novel = Novel.load_if_valid(directory / "index.md")
     if isinstance(novel, list):
         raise ValueError("\n".join(novel))
