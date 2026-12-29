@@ -20,7 +20,20 @@ Windows では GUI エディタも利用できます。`start_editor.bat` を実
 
 このリポジトリを開き、例えば「`$novel-review` で `private/-example` をレビューして」と対象作品を指定します。[レビュー手順](.agents/skills/novel-review/SKILL.md) に従い、初読、構成・整合性、校正・推敲の順に報告します。原稿は変更しません。
 
-カスタムエージェントと会話履歴の分離に対応した Codex が必要です。初読担当に原稿を直接取得できる手段がある場合や、制限を確認できない場合は本文の配信前に停止します。Python ツールは親が使う読み取り用で、単独ではアクセスを制限しません。
+初読には Windows 側の Codex で ChatGPT Plus にログインした状態（`~/.codex/auth.json`）と、WSL 2 の `Ubuntu` が必要です。確認環境は Ubuntu 22.04 x86_64 の一般ユーザーで、ユーザー名前空間、curl、Perl、dpkg-deb が使える環境です。構成・校正には会話履歴を分離できるカスタムエージェントを使います。
+
+初回はリポジトリ直下で次を実行します。`install` は Ubuntu 配布の Bubblewrap と OpenAI 配布の Codex CLI 0.180.0 をダウンロードし、ハッシュを照合して WSL の `~/.cache/mogura-reader/` に展開します。`check` は認証や原稿を使わずに隔離を試験します。`READER_READY` と終了コード 0 が成功の目印です。
+
+```powershell
+.venv\Scripts\python.exe tools\review_reader.py install
+.venv\Scripts\python.exe tools\review_reader.py check
+```
+
+初読の実行時にも毎回、隔離先から Windows のファイルや隔離外のダミー原稿が見えず、ツールから認証ファイルや通信経路にアクセスできないことを確認します。確認後に認証情報を隔離環境の一時領域に渡します。初読用の Codex の接続先は `chatgpt.com:443` に限定します。
+
+親が作品を読み込み、目次・あらすじと各話の本文を順に OpenAI に送ります。設定資料は初読に含めません。各応答は `.work/reviews/<実行ID>/` に平文の JSON で保存されるので、引用を含む記録は原稿と同様に扱ってください。
+
+初読は Plus の利用枠を消費します。どちらかの枠の使用率が 95% 以上、追加クレジットあり、または隔離や応答を確認できない場合は配信を停止します。途中の記録は残ります。原因を解消した後、目次から新しく開始してください。
 
 ## ドキュメント案内
 
