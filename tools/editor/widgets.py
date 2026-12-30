@@ -2,7 +2,52 @@ from __future__ import annotations
 
 import re
 import tkinter as tk
+from tkinter import font as tkfont
 from tkinter import ttk
+
+
+class LineNumbers(tk.Canvas):
+    """Show the first display row of each visible manuscript line."""
+
+    def __init__(self, text: tk.Text, scrollbar=None):
+        super().__init__(text.master, width=1, height=1, highlightthickness=0, takefocus=False)
+        self.text = text
+        self.scrollbar = scrollbar
+        self.number_font = tkfont.nametofont("TkDefaultFont", root=text)
+        self.digit_width = max(self.number_font.measure(d) for d in "0123456789")
+        text.configure(yscrollcommand=self._on_scroll)
+        text.bind("<Configure>", self._redraw, add="+")
+        text.bind("<<Modified>>", self._on_modified, add="+")
+        text.bind("<<EditorFontChanged>>", self._redraw, add="+")
+
+    def _on_modified(self, _event):
+        # Resetting the modified flag also sends <<Modified>>.
+        if self.text.edit_modified():
+            self._redraw()
+
+    def _on_scroll(self, first, last):
+        if self.scrollbar is not None:
+            self.scrollbar.set(first, last)
+        self._redraw()
+
+    def _redraw(self, _event=None):
+        last = int(self.text.index("end-1c").split(".")[0])
+        width = max(2, len(str(last))) * self.digit_width + 10
+        if self.winfo_reqwidth() != width:
+            self.configure(width=width)
+        self.delete("all")
+        # The top row may be a continuation of a line that starts above the viewport.
+        first = int(self.text.index("@0,0").split(".")[0])
+        for line in range(first, last + 1):
+            info = self.text.dlineinfo(f"{line}.0")
+            if info is None:
+                if line == first:
+                    continue
+                break
+            self.create_text(
+                width - 5, info[1] + info[3] // 2, anchor="e",
+                text=str(line), font=self.number_font, fill="#606060",
+            )
 
 
 class PairListEditor(ttk.Frame):
