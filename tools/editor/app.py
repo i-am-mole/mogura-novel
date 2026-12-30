@@ -59,7 +59,7 @@ class NovelEditorApp:
         buttons = [
             ("新しい作品", self.new_work),
             ("新しい話", self.new_story),
-            ("名前変更", self.rename_story),
+            ("名前変更", self.rename_selected),
             ("削除", self.delete_story),
             ("削除を元に戻す", self.restore_story),
             ("ルビ", self.insert_ruby),
@@ -204,9 +204,10 @@ class NovelEditorApp:
         iid = selection[0]
         ref = self.tree_refs.get(iid)
         self._update_search_state()
-        if ref is None:
+        # Treeview also queues selection events when refresh_tree reselects the file.
+        if ref is None or ref == self.current_ref:
             return
-        if self.current_ref and ref != self.current_ref and not self._confirm_abandon():
+        if self.current_ref and not self._confirm_abandon():
             if self.current_iid:
                 self.suppress_tree_event = True
                 self.tree.selection_set(self.current_iid)
@@ -503,8 +504,13 @@ class NovelEditorApp:
             else:
                 changed, _backup = self.current_doc.save(self.repo.state, updates=values)
             ref = self.current_ref
-            self.refresh_tree(select_ref=ref)
-            self.open_ref(ref)
+            if changed:
+                # Keep the live widgets, including the viewport, cursor and undo stack.
+                self.current_doc = RoundTripDocument.load(self.current_doc.path)
+                tree_position = self.tree.yview()[0]
+                self.refresh_tree(select_ref=ref)
+                self.tree.yview_moveto(tree_position)
+                self._content_changed()
             self.status_var.set("保存しました。プレビューを生成しています…" if changed else "変更はありません。プレビューを確認します…")
             self.preview.build(self._preview_page(ref), open_when_ready=True)
             return True
@@ -575,27 +581,34 @@ class NovelEditorApp:
         except Exception as exc:
             messagebox.showerror("話を作成できません", str(exc), parent=self.window)
 
-    def rename_story(self) -> None:
-        if not self.current_ref or self.current_ref[0] != "story":
-            messagebox.showinfo("名前変更", "名前を変更する話を選択してください。", parent=self.window)
+    def rename_selected(self) -> None:
+        selection = self.tree.selection()
+        selected = self.tree_refs.get(selection[0]) if selection else None
+        if not selected or selected != self.current_ref or selected[0] not in {"work", "story"}:
+            messagebox.showinfo("名前変更", "作品情報または話を選択してください。", parent=self.window)
             return
         if not self._confirm_abandon():
             return
-        work, old = self.current_ref[1], self.current_ref[2]
+        is_work = selected[0] == "work"
+        old = selected[-1]
+        field = "work-slug" if is_work else "episode-slug"
         new = simpledialog.askstring(
-            "episode-slugの変更",
-            "新しいepisode-slug（先頭-で非公開）",
+            f"{field}の変更",
+            f"新しい{field}（先頭-で非公開）",
             initialvalue=old,
             parent=self.window,
         )
         if not new or new.strip() == old:
             return
         try:
-            self.repo.rename_story(work, old, new)
-            ref = ("story", work, new.strip())
+            if is_work:
+                self.repo.rename_work(old, new)
+            else:
+                self.repo.rename_story(selected[1], old, new)
+            ref = (*selected[:-1], new.strip())
             self.refresh_tree(select_ref=ref)
             self.open_ref(ref)
-            self.status_var.set("話の名前と更新履歴キーを変更しました。")
+            self.status_var.set(f"{field}と更新履歴キーを変更しました。")
             self.preview.build(self._preview_page(ref), open_when_ready=True)
         except Exception as exc:
             messagebox.showerror("名前変更できません", str(exc), parent=self.window)

@@ -1,6 +1,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from editor.repository import Repository, RepositoryError, validate_slug, validate_work_fields
 
@@ -57,6 +58,32 @@ class TestHistoryAwareStoryOperations(unittest.TestCase):
 
     def tearDown(self):
         self.context.cleanup()
+
+    def test_work_rename_moves_only_its_history_and_restore_target(self):
+        index = self.story.parent / "index.md"
+        index.write_text("draft", encoding="utf-8")
+        original = (b"\xef\xbb\xbfprivate/work/index.md,h,t\r\n"
+                    b"private/work/old.md,h,t\r\nprivate/work-two/index.md,h,t\n")
+        self.history.write_bytes(original)
+        self.repo.delete_story("work", "old")
+        target = self.repo.rename_work("work", "-work")
+        self.assertEqual(self.repo.restore_last_deleted(), target / "old.md")
+        self.assertFalse(index.parent.exists())
+        self.assertEqual(self.history.read_bytes(), original.replace(b"private/work/", b"private/-work/"))
+
+    def test_work_rename_checks_conflicts_and_rolls_back_on_write_failure(self):
+        (self.story.parent / "index.md").write_text("draft", encoding="utf-8")
+        (self.repo.private / "taken").mkdir()
+        for slug in ("taken", "--work", "css"):
+            with self.assertRaises(RepositoryError):
+                self.repo.rename_work("work", slug)
+        with patch.object(self.repo, "_atomic_write", side_effect=OSError):
+            with self.assertRaises(OSError):
+                self.repo.rename_work("work", "-work")
+        self.assertTrue(self.story.exists())
+        self.repo.rename_work("work", "-work")
+        with self.assertRaises(RepositoryError):
+            self.repo.rename_work("-work", "work")
 
     def test_rename_preserves_hash_and_timestamp(self):
         self.repo.rename_story("work", "old", "new")
