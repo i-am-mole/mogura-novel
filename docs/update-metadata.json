@@ -1,27 +1,33 @@
 {
-  "site_last_updated": "2026-10-11",
+  "site_last_updated": "2026-12-30",
   "works": {
+    "infiltrator": {
+      "character_count": 24376,
+      "display_order": 0,
+      "last_updated": "2026-12-30",
+      "story_count": 10
+    },
     "kaminomori": {
       "character_count": 7705,
-      "display_order": 3,
+      "display_order": 4,
       "last_updated": "2025-11-14",
       "story_count": 1
     },
     "long-long-path": {
       "character_count": 23215,
-      "display_order": 1,
+      "display_order": 2,
       "last_updated": "2026-09-07",
       "story_count": 9
     },
     "propeht-philina": {
       "character_count": 8876,
-      "display_order": 2,
+      "display_order": 3,
       "last_updated": "2026-05-09",
       "story_count": 3
     },
     "return-of-son": {
       "character_count": 19333,
-      "display_order": 0,
+      "display_order": 1,
       "last_updated": "2026-10-11",
       "story_count": 7
     }
