@@ -40,6 +40,37 @@ class TestEditorInteractions(unittest.TestCase):
                 self.assertEqual(self.app.current_doc.path, repo.private / slug / "index.md")
                 build.assert_called_with(page, open_when_ready=True)
 
+    def test_save_preserves_story_view_and_cursor_after_tree_events(self):
+        with TemporaryDirectory() as tmp, patch.object(self.app.preview, "build"):
+            repo = self.app.repo = Repository(Path(tmp))
+            repo.private.mkdir()
+            repo.new_work_document(
+                "book", title="作品", tags="- タグ", status="連載中", outline="概要"
+            ).save(repo.state, updates={})
+            doc = repo.new_story_document(
+                "book", "one", title="第一話", number="1", content="本文\n" * 300
+            )
+            doc.save(repo.state, updates={})
+            self.app.refresh_tree(("story", "book", "one"))
+            self.app.window.attributes("-alpha", 0)
+            self.app.window.deiconify()
+            self.app.window.update()
+            body = self.app.field_widgets["content"]
+            body.insert("end", "追記")
+            body.mark_set("insert", "end-2c")
+            body.yview_moveto(1)
+            self.app.window.update()
+            view, cursor = body.yview(), body.index("insert")
+            self.assertGreater(view[0], 0)
+            for _ in range(2):
+                self.assertTrue(self.app.save_current())
+                self.app.window.update()
+                self.assertIs(self.app.field_widgets["content"], body)
+                self.assertEqual(body.yview(), view)
+                self.assertEqual(body.index("insert"), cursor)
+                self.assertFalse(self.app.is_dirty())
+            self.assertIn("追記", doc.path.read_text(encoding="utf-8"))
+
     def test_save_rejects_h1_without_losing_draft_or_overwriting_file(self):
         with TemporaryDirectory(dir=self.app.repo.root / ".novel-editor") as tmp:
             path = Path(tmp) / "-settei.md"

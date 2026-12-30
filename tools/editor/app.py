@@ -204,9 +204,10 @@ class NovelEditorApp:
         iid = selection[0]
         ref = self.tree_refs.get(iid)
         self._update_search_state()
-        if ref is None:
+        # Treeview also queues selection events when refresh_tree reselects the file.
+        if ref is None or ref == self.current_ref:
             return
-        if self.current_ref and ref != self.current_ref and not self._confirm_abandon():
+        if self.current_ref and not self._confirm_abandon():
             if self.current_iid:
                 self.suppress_tree_event = True
                 self.tree.selection_set(self.current_iid)
@@ -503,8 +504,13 @@ class NovelEditorApp:
             else:
                 changed, _backup = self.current_doc.save(self.repo.state, updates=values)
             ref = self.current_ref
-            self.refresh_tree(select_ref=ref)
-            self.open_ref(ref)
+            if changed:
+                # Keep the live widgets, including the viewport, cursor and undo stack.
+                self.current_doc = RoundTripDocument.load(self.current_doc.path)
+                tree_position = self.tree.yview()[0]
+                self.refresh_tree(select_ref=ref)
+                self.tree.yview_moveto(tree_position)
+                self._content_changed()
             self.status_var.set("保存しました。プレビューを生成しています…" if changed else "変更はありません。プレビューを確認します…")
             self.preview.build(self._preview_page(ref), open_when_ready=True)
             return True
