@@ -235,6 +235,47 @@ class Repository:
             if story.number == number:
                 raise RepositoryError(f"話数番号 {number} は既に使用されています。")
 
+    def rename_work(self, old_slug: str, new_slug: str) -> Path:
+        new_slug = validate_slug(new_slug, kind="work")
+        if old_slug not in self.work_slugs():
+            raise RepositoryError("改名元の作品が見つかりません。")
+        if any(p.name.lower() == new_slug for p in self.private.iterdir()):
+            raise RepositoryError("同名のファイルまたはディレクトリが既に存在します。")
+        if is_unpublished_slug(old_slug) and not is_unpublished_slug(new_slug):
+            novel = self.load_novel(old_slug)
+            if isinstance(novel, list):
+                raise RepositoryError(
+                    "公開する前に作品の入力エラーを修正してください。\n" + "\n".join(novel)
+                )
+
+        old_path = self.private / old_slug
+        new_path = self.private / new_slug
+        old_prefix = f"private/{old_slug}/"
+        new_prefix = f"private/{new_slug}/"
+        before = self.history.read_bytes() if self.history.is_file() else b""
+        bom, lines = self._decode_history(before)
+        if any(line.startswith(new_prefix) for line in lines):
+            raise RepositoryError("更新履歴に改名先の作品のキーが既に存在します。")
+
+        def move_key(line: str) -> str:
+            return new_prefix + line[len(old_prefix):] if line.startswith(old_prefix) else line
+
+        after = "".join(map(move_key, lines)).encode("utf-8-sig" if bom else "utf-8")
+        old_path.rename(new_path)
+        try:
+            if after != before:
+                self._atomic_write(self.history, after)
+        except Exception:
+            new_path.rename(old_path)
+            raise
+
+        item = self.last_deleted
+        if item and item.original.parent == old_path:
+            item.original = new_path / item.original.name
+            if item.history_line:
+                item.history_line = move_key(item.history_line)
+        return new_path
+
     def rename_story(self, work_slug: str, old_slug: str, new_slug: str) -> Path:
         new_slug = validate_slug(new_slug, kind="episode")
         old_path = self.private / work_slug / f"{old_slug}.md"
