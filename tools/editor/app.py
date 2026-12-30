@@ -18,7 +18,7 @@ from editor.repository import (
     validate_work_fields,
 )
 from story import Story
-from editor.widgets import PairListEditor
+from editor.widgets import LineNumbers, PairListEditor
 from editor.search_dialog import SearchDialog
 
 
@@ -300,6 +300,8 @@ class NovelEditorApp:
         for widget in tuple(self.content_widgets):
             try:
                 widget.configure(font=self._content_font())
+                if isinstance(widget, tk.Text):
+                    widget.event_generate("<<EditorFontChanged>>")
             except tk.TclError:
                 self.content_widgets.discard(widget)
 
@@ -321,7 +323,10 @@ class NovelEditorApp:
         frame.grid(row=row, column=1, sticky="nsew", padx=4, pady=5)
         text = tk.Text(frame, height=height, wrap="word", undo=True)
         scroll = ttk.Scrollbar(frame, orient="vertical", command=text.yview)
-        text.configure(yscrollcommand=scroll.set)
+        if key == "content":
+            LineNumbers(text, scroll).pack(side="left", fill="y")
+        else:
+            text.configure(yscrollcommand=scroll.set)
         text.pack(side="left", fill="both", expand=True)
         scroll.pack(side="right", fill="y")
         text.insert("1.0", value)
@@ -331,7 +336,7 @@ class NovelEditorApp:
             if target.edit_modified():
                 target.edit_modified(False)
                 self._content_changed()
-        text.bind("<<Modified>>", modified)
+        text.bind("<<Modified>>", modified, add="+")
         text.bind("<<Paste>>", lambda _e: self.window.after_idle(self._content_changed))
         text.bind("<<Cut>>", lambda _e: self.window.after_idle(self._content_changed))
         self.field_widgets[key] = text

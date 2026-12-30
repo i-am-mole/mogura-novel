@@ -8,7 +8,7 @@ import tkinter as tk
 from editor.app import NovelEditorApp
 from editor.document import RoundTripDocument
 from editor.repository import Repository
-from editor.widgets import PairListEditor
+from editor.widgets import LineNumbers, PairListEditor
 
 
 class TestEditorInteractions(unittest.TestCase):
@@ -39,6 +39,31 @@ class TestEditorInteractions(unittest.TestCase):
                 self.assertEqual(self.app.tree.selection(), (f"work:{slug}",))
                 self.assertEqual(self.app.current_doc.path, repo.private / slug / "index.md")
                 build.assert_called_with(page, open_when_ready=True)
+
+    def test_body_numbers_follow_newlines_wrapping_and_scroll(self):
+        self.app.open_ref(
+            ("story", "propeht-philina", "girl-who-was-expected-to-make-miracle")
+        )
+        body = self.app.field_widgets["content"]
+        gutter = next(w for w in body.master.winfo_children() if isinstance(w, LineNumbers))
+        self.app.window.attributes("-alpha", 0)
+        self.app.window.deiconify()
+
+        def numbers():
+            self.app.window.update()
+            return [int(gutter.itemcget(i, "text")) for i in gutter.find_all()]
+
+        body.delete("1.0", "end")
+        self.assertEqual(numbers(), [1])
+        body.insert("1.0", "あ" * 250 + "\n\n本文\n")
+        self.assertEqual(numbers(), [1, 2, 3, 4])
+        self.assertGreater(body.dlineinfo("2.0")[1], 2 * body.dlineinfo("1.0")[3])
+        body.insert("end", "本文\n" * 300)
+        self.app.window.update()
+        body.yview_scroll(1, "units")
+        self.assertEqual(numbers()[0], 2)
+        body.yview_moveto(1)
+        self.assertEqual(numbers()[-1], 304)
 
     def test_save_preserves_story_view_and_cursor_after_tree_events(self):
         with TemporaryDirectory() as tmp, patch.object(self.app.preview, "build"):

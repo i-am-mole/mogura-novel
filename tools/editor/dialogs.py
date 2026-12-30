@@ -3,6 +3,8 @@ from __future__ import annotations
 import tkinter as tk
 from tkinter import ttk, simpledialog
 
+from editor.widgets import LineNumbers
+
 
 class FormDialog(simpledialog.Dialog):
     def __init__(
@@ -43,11 +45,16 @@ class FormDialog(simpledialog.Dialog):
                     master, width=58, font=self.content_font, exportselection=False
                 )
                 widget.insert(0, self.defaults.get(key, ""))
-            widget.grid(row=row, column=1, sticky="nsew", padx=6, pady=5)
+            if key == "content" and isinstance(widget, tk.Text):
+                LineNumbers(widget).grid(row=row, column=1, sticky="nse", pady=5)
+                widget.bind("<<Modified>>", lambda e: e.widget.edit_modified(False), add="+")
+                widget.grid(row=row, column=2, sticky="nsew", padx=(0, 6), pady=5)
+            else:
+                widget.grid(row=row, column=1, columnspan=2, sticky="nsew", padx=6, pady=5)
             self.widgets[key] = widget
             if first is None:
                 first = widget
-        master.columnconfigure(1, weight=1)
+        master.columnconfigure(2, weight=1)
         return first
 
     def buttonbox(self):
